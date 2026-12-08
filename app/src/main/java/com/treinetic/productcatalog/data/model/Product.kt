@@ -1,6 +1,6 @@
 package com.treinetic.productcatalog.data.model
 
-/** Field names match https://dummyjson.com/products, which replaces the dummy data in Task 2. */
+/** A product as the app uses it. */
 data class Product(
     val id: Int,
     val title: String,
@@ -8,4 +8,5 @@ data class Product(
     val category: String,
     val price: Double,
     val rating: Double,
+    val thumbnail: String,
 )
