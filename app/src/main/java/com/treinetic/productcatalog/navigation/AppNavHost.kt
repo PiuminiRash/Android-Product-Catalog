@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
+import com.treinetic.productcatalog.ui.productlist.ProductListScreen
 import com.treinetic.productcatalog.ui.splash.SplashScreen
 
 @Composable
@@ -21,6 +22,8 @@ fun AppNavHost() {
                 },
             )
         }
-        composable(Screen.ProductList.route) {}
+        composable(Screen.ProductList.route) {
+            ProductListScreen(onProductClick = {})
+        }
     }
 }
