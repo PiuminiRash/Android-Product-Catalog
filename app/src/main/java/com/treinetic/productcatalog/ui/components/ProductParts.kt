@@ -10,6 +10,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -23,15 +27,29 @@ import coil.compose.AsyncImage
 import com.treinetic.productcatalog.R
 import java.util.Locale
 
-/** Product photo. The placeholder icon stays visible while loading or if the image fails. */
+/** Product photo. A placeholder icon shows until the image has loaded, or if it fails. */
 @Composable
 fun ProductImage(url: String, iconSize: Dp, modifier: Modifier = Modifier) {
-    Box(modifier = modifier) {
-        ProductImagePlaceholder(iconSize = iconSize, modifier = Modifier.matchParentSize())
+    var isLoaded by remember(url) { mutableStateOf(false) }
+
+    Box(
+        modifier = modifier.background(MaterialTheme.colorScheme.primaryContainer),
+        contentAlignment = Alignment.Center,
+    ) {
+        // Product photos are transparent, so the icon must be removed, not just covered
+        if (!isLoaded) {
+            Icon(
+                painter = painterResource(R.drawable.ic_shopping_bag),
+                contentDescription = null,
+                modifier = Modifier.size(iconSize),
+                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+            )
+        }
         AsyncImage(
             model = url,
             contentDescription = null,
             modifier = Modifier.matchParentSize(),
+            onSuccess = { isLoaded = true },
             contentScale = ContentScale.Fit,
         )
     }
@@ -57,21 +75,6 @@ fun PriceAndRating(
             color = priceColor,
         )
         ProductRating(rating, modifier = Modifier.align(Alignment.CenterVertically))
-    }
-}
-
-@Composable
-private fun ProductImagePlaceholder(iconSize: Dp, modifier: Modifier = Modifier) {
-    Box(
-        modifier = modifier.background(MaterialTheme.colorScheme.primaryContainer),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(
-            painter = painterResource(R.drawable.ic_shopping_bag),
-            contentDescription = null,
-            modifier = Modifier.size(iconSize),
-            tint = MaterialTheme.colorScheme.onPrimaryContainer,
-        )
     }
 }
 
