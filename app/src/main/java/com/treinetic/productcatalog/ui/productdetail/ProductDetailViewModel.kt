@@ -2,53 +2,80 @@ package com.treinetic.productcatalog.ui.productdetail
 
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
 import com.treinetic.productcatalog.data.model.Product
-import com.treinetic.productcatalog.data.repository.DefaultProductRepository
 import com.treinetic.productcatalog.data.repository.ProductRepository
 import com.treinetic.productcatalog.navigation.Screen
 import com.treinetic.productcatalog.ui.common.DataError
+import com.treinetic.productcatalog.ui.common.LoadStatus
+import com.treinetic.productcatalog.ui.common.productRepository
 import com.treinetic.productcatalog.ui.common.toDataError
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 sealed interface ProductDetailUiState {
     data object Loading : ProductDetailUiState
-    data class Success(val product: Product) : ProductDetailUiState
+    data class Success(val product: Product, val isFavorite: Boolean = false) : ProductDetailUiState
     data object NotFound : ProductDetailUiState
     data class Error(val error: DataError) : ProductDetailUiState
 }
 
-class ProductDetailViewModel @JvmOverloads constructor(
+class ProductDetailViewModel(
     savedStateHandle: SavedStateHandle,
-    private val repository: ProductRepository = DefaultProductRepository(),
+    private val repository: ProductRepository,
 ) : ViewModel() {
 
     // Navigation puts the route argument into SavedStateHandle
     private val productId: Int = checkNotNull(savedStateHandle[Screen.ProductDetail.ARG_PRODUCT_ID])
 
-    private val _uiState = MutableStateFlow<ProductDetailUiState>(ProductDetailUiState.Loading)
-    val uiState: StateFlow<ProductDetailUiState> = _uiState.asStateFlow()
+    private val loadStatus = MutableStateFlow(LoadStatus())
+
+    val uiState: StateFlow<ProductDetailUiState> = combine(
+        repository.observeProduct(productId),
+        repository.favoriteIds,
+        loadStatus,
+    ) { product, ids, status ->
+        when {
+            product != null -> ProductDetailUiState.Success(product, productId in ids)
+            status.isLoading -> ProductDetailUiState.Loading
+            status.error != null -> ProductDetailUiState.Error(status.error)
+            else -> ProductDetailUiState.NotFound
+        }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, ProductDetailUiState.Loading)
 
     init {
         load()
     }
 
     fun load() {
-        _uiState.value = ProductDetailUiState.Loading
+        loadStatus.value = LoadStatus()
         viewModelScope.launch {
-            _uiState.value = try {
-                repository.getProductById(productId)
-                    ?.let { ProductDetailUiState.Success(it) }
-                    ?: ProductDetailUiState.NotFound
+            try {
+                repository.refreshProduct(productId)
+                loadStatus.value = LoadStatus(isLoading = false)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                ProductDetailUiState.Error(e.toDataError())
+                loadStatus.value = LoadStatus(isLoading = false, error = e.toDataError())
             }
+        }
+    }
+
+    fun toggleFavorite() {
+        viewModelScope.launch { repository.toggleFavorite(productId) }
+    }
+
+    companion object {
+        val Factory = viewModelFactory {
+            initializer { ProductDetailViewModel(createSavedStateHandle(), productRepository) }
         }
     }
 }

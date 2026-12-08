@@ -1,25 +1,46 @@
 package com.treinetic.productcatalog.data.repository
 
+import com.treinetic.productcatalog.data.local.ProductDao
+import com.treinetic.productcatalog.data.local.ProductEntity
+import com.treinetic.productcatalog.data.local.toEntity
 import com.treinetic.productcatalog.data.model.Product
 import com.treinetic.productcatalog.data.remote.ProductApi
-import com.treinetic.productcatalog.data.remote.RetrofitProvider
 import java.net.HttpURLConnection.HTTP_NOT_FOUND
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 import retrofit2.HttpException
 
 class DefaultProductRepository(
-    private val api: ProductApi = RetrofitProvider.productApi,
+    private val api: ProductApi,
+    private val dao: ProductDao,
 ) : ProductRepository {
 
-    // Retrofit suspend functions already run off the main thread
-    override suspend fun getProducts(): List<Product> =
-        api.getProducts().products.orEmpty()
-            .mapNotNull { it.toProduct() }
-            .distinctBy { it.id }
+    override val products: Flow<List<Product>> =
+        dao.observeProducts().map { list -> list.map(ProductEntity::toProduct) }
 
-    override suspend fun getProductById(id: Int): Product? =
+    override val favorites: Flow<List<Product>> =
+        dao.observeFavorites().map { list -> list.map(ProductEntity::toProduct) }
+
+    override val favoriteIds: Flow<Set<Int>> = dao.observeFavoriteIds().map { it.toSet() }
+
+    override fun observeProduct(id: Int): Flow<Product?> =
+        dao.observeProduct(id).map { it?.toProduct() }
+
+    // If the API call throws, the database is left untouched
+    override suspend fun refreshProducts() {
+        val remote = api.getProducts().products.orEmpty().mapNotNull { it.toProduct() }
+        dao.replaceProducts(remote.map { it.toEntity() })
+    }
+
+    override suspend fun refreshProduct(id: Int) {
         try {
-            api.getProduct(id).toProduct()
+            val product = api.getProduct(id).toProduct() ?: return
+            dao.upsertProducts(listOf(product.toEntity()))
         } catch (e: HttpException) {
-            if (e.code() == HTTP_NOT_FOUND) null else throw e
+            if (e.code() != HTTP_NOT_FOUND) throw e
+            dao.deleteProduct(id)
         }
+    }
+
+    override suspend fun toggleFavorite(id: Int) = dao.toggleFavorite(id)
 }

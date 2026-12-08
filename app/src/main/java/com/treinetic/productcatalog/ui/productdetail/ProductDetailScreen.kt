@@ -32,6 +32,7 @@ import com.treinetic.productcatalog.R
 import com.treinetic.productcatalog.data.model.Product
 import com.treinetic.productcatalog.ui.common.LoadingView
 import com.treinetic.productcatalog.ui.common.MessageView
+import com.treinetic.productcatalog.ui.components.FavoriteButton
 import com.treinetic.productcatalog.ui.components.PriceAndRating
 import com.treinetic.productcatalog.ui.components.ProductImage
 
@@ -39,7 +40,7 @@ import com.treinetic.productcatalog.ui.components.ProductImage
 @Composable
 fun ProductDetailScreen(
     onBackClick: () -> Unit,
-    viewModel: ProductDetailViewModel = viewModel(),
+    viewModel: ProductDetailViewModel = viewModel(factory = ProductDetailViewModel.Factory),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
@@ -52,6 +53,14 @@ fun ProductDetailScreen(
                         Icon(
                             painter = painterResource(R.drawable.ic_arrow_back),
                             contentDescription = stringResource(R.string.back),
+                        )
+                    }
+                },
+                actions = {
+                    (uiState as? ProductDetailUiState.Success)?.let { state ->
+                        FavoriteButton(
+                            isFavorite = state.isFavorite,
+                            onClick = viewModel::toggleFavorite,
                         )
                     }
                 },
